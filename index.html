@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CCTV Jogja Monitor - Simpang Terban View Barat &amp; Kamera Publik DIY</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1b2434;
+      --border: #263248;
+      --text: #e8eef8;
+      --muted: #93a4bf;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --live: #22c55e;
+      --connecting: #f59e0b;
+      --paused: #64748b;
+      --error: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.25rem;
+    }
+    .header-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .brand h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .clock-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 0.4rem 0.8rem;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.9rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .layout-toggle {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .layout-toggle button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .layout-toggle button.active {
+      background: var(--accent);
+      color: #06121e;
+    }
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.25rem;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .players-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    .players-grid.dual {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    @media (max-width: 768px) {
+      .players-grid.dual { grid-template-columns: 1fr; }
+    }
+    .player-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: border-color 0.15s;
+    }
+    .player-card.active-slot {
+      border-color: var(--accent);
+    }
+    .player-card-header {
+      padding: 0.75rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .cam-meta {
+      min-width: 0;
+    }
+    .cam-title {
+      font-size: 0.98rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cam-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badges {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+    .status-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .status-connecting { background: rgba(245, 158, 11, 0.18); color: var(--connecting); border: 1px solid rgba(245, 158, 11, 0.4); }
+    .status-live { background: rgba(34, 197, 94, 0.18); color: var(--live); border: 1px solid rgba(34, 197, 94, 0.4); }
+    .status-paused { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+    .status-error { background: rgba(239, 68, 68, 0.2); color: var(--error); border: 1px solid rgba(239, 68, 68, 0.4); }
+    .res-badge {
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      overflow: hidden;
+    }
+    .video-wrap video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .overlay-box {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      background: rgba(8, 12, 20, 0.78);
+      padding: 1.25rem;
+      text-align: center;
+    }
+    .overlay-box.show { display: flex; }
+    .btn-play-overlay {
+      background: var(--accent);
+      color: #06121e;
+      border: none;
+      border-radius: 999px;
+      padding: 0.7rem 1.5rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-play-overlay:hover { background: var(--accent-hover); }
+    .error-msg {
+      color: #fecaca;
+      font-size: 0.88rem;
+      max-width: 340px;
+    }
+    .btn-retry {
+      background: var(--error);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem 1.1rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      padding: 0.7rem 0.85rem;
+      background: var(--surface-2);
+      border-top: 1px solid var(--border);
+    }
+    .ctrl-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.4rem 0.7rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .ctrl-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sidebar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .sidebar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .sidebar-top h2 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .btn-add-toggle {
+      background: var(--accent);
+      color: #06121e;
+      border: none;
+      border-radius: 7px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .search-input, .form-input {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .search-input:focus, .form-input:focus { border-color: var(--accent); }
+    .add-form {
+      display: none;
+      flex-direction: column;
+      gap: 0.55rem;
+      padding: 0.75rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .add-form.show { display: flex; }
+    .form-error {
+      font-size: 0.78rem;
+      color: var(--error);
+      display: none;
+    }
+    .form-actions {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .btn-save {
+      flex: 1;
+      background: var(--live);
+      color: #051b0d;
+      border: none;
+      border-radius: 7px;
+      padding: 0.48rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-cancel {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.48rem 0.75rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .cam-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-height: 540px;
+      overflow-y: auto;
+    }
+    .cam-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.75rem;
+      cursor: pointer;
+      transition: 0.15s;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .cam-item:hover { border-color: var(--accent); }
+    .cam-item.selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .cam-item-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .cam-item-desc {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.15rem;
+    }
+    .btn-del {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 0.85rem;
+      cursor: pointer;
+      padding: 0.1rem 0.35rem;
+    }
+    .btn-del:hover { color: var(--error); }
+    .toast {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 50;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>CCTV Jogja Monitor</h1>
+        <p>Simpang Terban View Barat &amp; Kamera Publik DIY</p>
+      </div>
+      <div class="header-right">
+        <div class="clock-box" id="wibClock">--:--:-- WIB</div>
+        <div class="layout-toggle" role="group" aria-label="Mode Tampilan Layar">
+          <button type="button" id="btnMode1" class="active">1 Layar</button>
+          <button type="button" id="btnMode2">2 Layar</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="players-grid" id="playersGrid"></section>
+
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <h2>Daftar Kamera</h2>
+        <button type="button" class="btn-add-toggle" id="btnToggleAdd">+ Kamera</button>
+      </div>
+
+      <form class="add-form" id="addCamForm">
+        <input type="text" class="form-input" id="newCamName" placeholder="Nama kamera (mis. Tugu Jogja)" required />
+        <input type="text" class="form-input" id="newCamLoc" placeholder="Lokasi / keterangan (opsional)" />
+        <input type="url" class="form-input" id="newCamUrl" placeholder="https://.../playlist.m3u8" required />
+        <div class="form-error" id="formError">URL harus diawali https:// dan berformat .m3u8</div>
+        <div class="form-actions">
+          <button type="submit" class="btn-save">Simpan</button>
+          <button type="button" class="btn-cancel" id="btnCancelAdd">Batal</button>
+        </div>
+      </form>
+
+      <input type="search" class="search-input" id="searchCam" placeholder="Cari nama atau lokasi kamera..." />
+      <div class="cam-list" id="camList"></div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const DEFAULT_CAMERAS = [
+      {
+        id: 'terban-barat',
+        name: 'Simpang Terban View Barat',
+        location: 'Gondokusuman, Kota Yogyakarta, ATCS Pemkot Yogyakarta',
+        url: 'https://cctvjss.jogjakota.go.id/atcs/ATCS_Simpang_Terban_View_Barat.stream/playlist.m3u8'
+      },
+      {
+        id: 'gardena-timur',
+        name: 'Utara-Timur Gardena V. Timur',
+        location: 'Jl. Urip Sumoharjo, Kota Yogyakarta, ATCS Pemkot Yogyakarta',
+        url: 'https://cctvjss.jogjakota.go.id/atcs/ATCS_Utara-Timur_Gardena_Jl_Urip%20Sumoharjo_V_Timur.stream/playlist.m3u8'
+      },
+      {
+        id: 'nol-km-timur',
+        name: 'Nol Km. - Timur',
+        location: 'Titik Nol Kilometer, Kota Yogyakarta, CCTV Pemkot Yogyakarta',
+        url: 'https://cctvjss.jogjakota.go.id/malioboro/NolKm_Timur.stream/playlist.m3u8'
+      },
+      {
+        id: 'amplaz-timur',
+        name: 'Ambarukmo Plaza Timur (Amplaz)',
+        location: 'Jl. Laksda Adisucipto, Sleman (catatan: server jogjaprov sempat timeout)',
+        url: 'https://cctv.jogjaprov.go.id/cctv-proxy/cctv-kominfosleman/streams/AmbarukmoPlazaTimur.stream.m3u8'
+      }
+    ];
+
+    const STORAGE_KEY = 'cctv_jogja_custom_cameras_v1';
+    let customCameras = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (Array.isArray(saved)) customCameras = saved;
+    } catch (_) {}
+
+    let mode = 1;
+    let activeSlot = 0;
+    const slotCameraIds = [DEFAULT_CAMERAS[0].id, DEFAULT_CAMERAS[1].id];
+    const slotInstances = [null, null];
+
+    const playersGrid = document.getElementById('playersGrid');
+    const camListEl = document.getElementById('camList');
+    const searchInput = document.getElementById('searchCam');
+    const toastEl = document.getElementById('toast');
+
+    function getAllCameras() {
+      return [...DEFAULT_CAMERAS, ...customCameras];
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const formatted = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).format(now);
+      document.getElementById('wibClock').textContent = formatted + ' WIB';
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function destroySlot(idx) {
+      if (slotInstances[idx]) {
+        if (slotInstances[idx].hls) {
+          slotInstances[idx].hls.destroy();
+        }
+        slotInstances[idx] = null;
+      }
+    }
+
+    function setBadge(badgeEl, status) {
+      badgeEl.className = 'status-badge';
+      if (status === 'connecting') {
+        badgeEl.classList.add('status-connecting');
+        badgeEl.textContent = 'Menghubungkan';
+      } else if (status === 'live') {
+        badgeEl.classList.add('status-live');
+        badgeEl.textContent = 'LIVE';
+      } else if (status === 'paused') {
+        badgeEl.classList.add('status-paused');
+        badgeEl.textContent = 'Dijeda';
+      } else {
+        badgeEl.classList.add('status-error');
+        badgeEl.textContent = 'Gagal';
+      }
+    }
+
+    function loadStream(slotIdx, cam) {
+      destroySlot(slotIdx);
+      const card = document.querySelector(`.player-card[data-slot="${slotIdx}"]`);
+      if (!card || !cam) return;
+
+      const video = card.querySelector('video');
+      const badge = card.querySelector('.status-badge');
+      const resBadge = card.querySelector('.res-badge');
+      const pauseOverlay = card.querySelector('.pause-overlay');
+      const errorOverlay = card.querySelector('.error-overlay');
+      const errorMsg = card.querySelector('.error-msg');
+      const btnPausePlay = card.querySelector('.btn-pause-play');
+      const btnMute = card.querySelector('.btn-mute');
+
+      card.querySelector('.cam-title').textContent = cam.name;
+      card.querySelector('.cam-sub').textContent = cam.location || cam.url;
+      resBadge.textContent = '-- x --';
+      pauseOverlay.classList.remove('show');
+      errorOverlay.classList.remove('show');
+      setBadge(badge, 'connecting');
+      btnPausePlay.textContent = 'Jeda';
+      video.muted = true;
+      btnMute.textContent = 'Suara';
+
+      const state = { hls: null, cam };
+      slotInstances[slotIdx] = state;
+
+      const updateResolution = () => {
+        if (video.videoWidth && video.videoHeight) {
+          resBadge.textContent = `${video.videoWidth}x${video.videoHeight}`;
+        }
+      };
+
+      const showFailure = (msg) => {
+        setBadge(badge, 'error');
+        pauseOverlay.classList.remove('show');
+        errorMsg.textContent = msg || 'Gagal memuat stream CCTV. Server mungkin sedang sibuk atau timeout.';
+        errorOverlay.classList.add('show');
+      };
+
+      video.onplaying = () => {
+        setBadge(badge, 'live');
+        pauseOverlay.classList.remove('show');
+        errorOverlay.classList.remove('show');
+        btnPausePlay.textContent = 'Jeda';
+        updateResolution();
+      };
+      video.onpause = () => {
+        if (!errorOverlay.classList.contains('show')) {
+          setBadge(badge, 'paused');
+          pauseOverlay.classList.add('show');
+          btnPausePlay.textContent = 'Putar';
+        }
+      };
+      video.onloadedmetadata = updateResolution;
+      video.onresize = updateResolution;
+
+      if (window.Hls && Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          manifestLoadingTimeOut: 12000,
+          levelLoadingTimeOut: 12000
+        });
+        state.hls = hls;
+        hls.loadSource(cam.url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          video.play().catch(() => {
+            setBadge(badge, 'paused');
+            pauseOverlay.classList.add('show');
+            btnPausePlay.textContent = 'Putar';
+          });
+        });
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data && data.fatal) {
+            hls.destroy();
+            showFailure('Stream terputus atau tidak dapat dijangkau (' + (data.details || 'Error') + ').');
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = cam.url;
+        video.onerror = () => showFailure('Pemutar Safari gagal memuat stream HLS.');
+        video.play().catch(() => {
+          setBadge(badge, 'paused');
+          pauseOverlay.classList.add('show');
+          btnPausePlay.textContent = 'Putar';
+        });
+      } else {
+        showFailure('Browser tidak mendukung pemutaran HLS.');
+      }
+    }
+
+    function createPlayerCard(slotIdx) {
+      const card = document.createElement('article');
+      card.className = 'player-card' + (slotIdx === activeSlot ? ' active-slot' : '');
+      card.dataset.slot = slotIdx;
+      card.innerHTML = `
+        <div class="player-card-header" title="Klik untuk memilih layar aktif">
+          <div class="cam-meta">
+            <div class="cam-title">Memuat...</div>
+            <div class="cam-sub"></div>
+          </div>
+          <div class="badges">
+            <span class="res-badge">-- x --</span>
+            <span class="status-badge status-connecting">Menghubungkan</span>
+          </div>
+        </div>
+        <div class="video-wrap">
+          <video autoplay muted playsinline crossorigin="anonymous"></video>
+          <div class="overlay-box pause-overlay">
+            <button type="button" class="btn-play-overlay">Putar</button>
+          </div>
+          <div class="overlay-box error-overlay">
+            <div class="error-msg">Gagal memuat stream CCTV.</div>
+            <button type="button" class="btn-retry">Coba Lagi</button>
+          </div>
+        </div>
+        <div class="controls-bar">
+          <button type="button" class="ctrl-btn btn-pause-play">Jeda</button>
+          <button type="button" class="ctrl-btn btn-reload">Muat Ulang</button>
+          <button type="button" class="ctrl-btn btn-mute">Suara</button>
+          <button type="button" class="ctrl-btn btn-snap">Foto</button>
+          <button type="button" class="ctrl-btn btn-copy">Salin URL</button>
+          <button type="button" class="ctrl-btn btn-full">Layar Penuh</button>
+        </div>
+      `;
+
+      const video = card.querySelector('video');
+      const header = card.querySelector('.player-card-header');
+      const btnPausePlay = card.querySelector('.btn-pause-play');
+      const btnPlayOverlay = card.querySelector('.btn-play-overlay');
+      const btnRetry = card.querySelector('.btn-retry');
+      const btnReload = card.querySelector('.btn-reload');
+      const btnMute = card.querySelector('.btn-mute');
+      const btnSnap = card.querySelector('.btn-snap');
+      const btnCopy = card.querySelector('.btn-copy');
+      const btnFull = card.querySelector('.btn-full');
+
+      header.addEventListener('click', () => {
+        activeSlot = slotIdx;
+        document.querySelectorAll('.player-card').forEach((el, i) => {
+          el.classList.toggle('active-slot', i === activeSlot);
+        });
+        renderCameraList();
+      });
+
+      const togglePlay = () => {
+        if (video.paused) {
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      };
+
+      btnPausePlay.addEventListener('click', togglePlay);
+      btnPlayOverlay.addEventListener('click', () => video.play().catch(() => {}));
+
+      const reload = () => {
+        const cam = getAllCameras().find(c => c.id === slotCameraIds[slotIdx]) || DEFAULT_CAMERAS[0];
+        loadStream(slotIdx, cam);
+      };
+      btnRetry.addEventListener('click', reload);
+      btnReload.addEventListener('click', reload);
+
+      btnMute.addEventListener('click', () => {
+        video.muted = !video.muted;
+        btnMute.textContent = video.muted ? 'Suara' : 'Bisu';
+      });
+
+      btnSnap.addEventListener('click', () => {
+        if (!video.videoWidth || !video.videoHeight) {
+          showToast('Video belum siap untuk difoto');
+          return;
+        }
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const url = canvas.toDataURL('image/png');
+          const a = document.createElement('a');
+          const camName = (slotInstances[slotIdx]?.cam?.name || 'cctv-jogja').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+          a.href = url;
+          a.download = `${camName}-${Date.now()}.png`;
+          a.click();
+          showToast('Tangkapan layar PNG diunduh');
+        } catch (err) {
+          showToast('Gagal mengambil foto (dibatasi CORS server stream)');
+        }
+      });
+
+      btnCopy.addEventListener('click', async () => {
+        const url = slotInstances[slotIdx]?.cam?.url;
+        if (!url) return;
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('URL stream disalin');
+        } catch (_) {
+          showToast('Gagal menyalin URL');
+        }
+      });
+
+      btnFull.addEventListener('click', () => {
+        const wrap = card.querySelector('.video-wrap');
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (wrap.requestFullscreen) {
+          wrap.requestFullscreen().catch(() => {});
+        }
+      });
+
+      return card;
+    }
+
+    function renderPlayers() {
+      for (let i = 0; i < 2; i++) destroySlot(i);
+      playersGrid.innerHTML = '';
+      playersGrid.classList.toggle('dual', mode === 2);
+      if (activeSlot >= mode) activeSlot = 0;
+
+      const all = getAllCameras();
+      for (let i = 0; i < mode; i++) {
+        const card = createPlayerCard(i);
+        playersGrid.appendChild(card);
+        const cam = all.find(c => c.id === slotCameraIds[i]) || all[0];
+        slotCameraIds[i] = cam.id;
+        loadStream(i, cam);
+      }
+      renderCameraList();
+    }
+
+    function renderCameraList() {
+      const q = searchInput.value.trim().toLowerCase();
+      const all = getAllCameras();
+      const filtered = all.filter(c =>
+        c.name.toLowerCase().includes(q) ||
+        (c.location && c.location.toLowerCase().includes(q))
+      );
+
+      camListEl.innerHTML = '';
+      if (filtered.length === 0) {
+        camListEl.innerHTML = '<p style="font-size:0.82rem;color:var(--muted);">Kamera tidak ditemukan.</p>';
+        return;
+      }
+
+      filtered.forEach(cam => {
+        const item = document.createElement('div');
+        const isSelected = slotCameraIds[activeSlot] === cam.id;
+        item.className = 'cam-item' + (isSelected ? ' selected' : '');
+
+        const info = document.createElement('div');
+        info.style.minWidth = '0';
+        info.innerHTML = `
+          <div class="cam-item-title">${cam.name}</div>
+          <div class="cam-item-desc">${cam.location || cam.url}</div>
+        `;
+        item.appendChild(info);
+
+        if (cam.custom) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'btn-del';
+          del.title = 'Hapus kamera';
+          del.textContent = '✕';
+          del.addEventListener('click', (e) => {
+            e.stopPropagation();
+            customCameras = customCameras.filter(x => x.id !== cam.id);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(customCameras));
+            if (slotCameraIds[activeSlot] === cam.id) {
+              slotCameraIds[activeSlot] = DEFAULT_CAMERAS[0].id;
+              loadStream(activeSlot, DEFAULT_CAMERAS[0]);
+            }
+            renderCameraList();
+          });
+          item.appendChild(del);
+        }
+
+        item.addEventListener('click', () => {
+          slotCameraIds[activeSlot] = cam.id;
+          loadStream(activeSlot, cam);
+          renderCameraList();
+        });
+
+        camListEl.appendChild(item);
+      });
+    }
+
+    document.getElementById('btnMode1').addEventListener('click', () => {
+      if (mode === 1) return;
+      mode = 1;
+      document.getElementById('btnMode1').classList.add('active');
+      document.getElementById('btnMode2').classList.remove('active');
+      renderPlayers();
+    });
+
+    document.getElementById('btnMode2').addEventListener('click', () => {
+      if (mode === 2) return;
+      mode = 2;
+      document.getElementById('btnMode2').classList.add('active');
+      document.getElementById('btnMode1').classList.remove('active');
+      renderPlayers();
+    });
+
+    searchInput.addEventListener('input', renderCameraList);
+
+    const addForm = document.getElementById('addCamForm');
+    const formError = document.getElementById('formError');
+
+    document.getElementById('btnToggleAdd').addEventListener('click', () => {
+      addForm.classList.toggle('show');
+      formError.style.display = 'none';
+    });
+
+    document.getElementById('btnCancelAdd').addEventListener('click', () => {
+      addForm.classList.remove('show');
+      addForm.reset();
+      formError.style.display = 'none';
+    });
+
+    addForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newCamName').value.trim();
+      const location = document.getElementById('newCamLoc').value.trim();
+      const url = document.getElementById('newCamUrl').value.trim();
+
+      const validHttpsM3u8 = /^https:\/\/.+\.m3u8(\?.*)?$/i.test(url);
+      if (!name || !validHttpsM3u8) {
+        formError.style.display = 'block';
+        return;
+      }
+
+      const newCam = {
+        id: 'custom-' + Date.now(),
+        name,
+        location: location || 'Kamera Kustom',
+        url,
+        custom: true
+      };
+      customCameras.push(newCam);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(customCameras));
+      addForm.reset();
+      addForm.classList.remove('show');
+      formError.style.display = 'none';
+      slotCameraIds[activeSlot] = newCam.id;
+      loadStream(activeSlot, newCam);
+      renderCameraList();
+      showToast('Kamera berhasil ditambahkan');
+    });
+
+    renderPlayers();
+  </script>
+</body>
+</html>
